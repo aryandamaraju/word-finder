@@ -1,0 +1,8 @@
+nltk
+requests
+numpy
+scikit-learn
+flask
+# optional
+# anthropic
+# sentence-transformers

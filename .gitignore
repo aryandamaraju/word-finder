@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+nltk_data/
+data/gloss_testset.jsonl
+.env
