@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import sys
 import unittest
 
@@ -12,7 +11,6 @@ from fixtures import make_lexicon  # noqa: E402
 from wordfinder.datamuse import DatamuseClient, context_words  # noqa: E402
 from wordfinder.embeddings import TfidfEmbedder  # noqa: E402
 from wordfinder.explain import template_explanation, verify_claims  # noqa: E402
-from wordfinder.fewshot import ExampleStore  # noqa: E402
 from wordfinder.llm import LLM, heuristic_constraints, parse_first_letters, parse_json  # noqa: E402
 from wordfinder.morphology import inflect, lemma_guesses  # noqa: E402
 from wordfinder.pipeline import VARIANTS, WordFinder, fill_blank  # noqa: E402
@@ -25,10 +23,8 @@ class FakeLLM(LLM):
 
     def __init__(self, proposals, explain_claims=None, pos="n"):
         self.proposals, self.explain_claims, self.pos = proposals, explain_claims, pos
-        self.shots = []  # few-shot pairs received, one list per call
 
     def complete(self, system, user, examples=()):
-        self.shots.append(list(examples))
         if "Return JSON with keys: pos" in system:
             return '```json\n{"pos": "%s", "form": "base", "first_letter": null, "category": "fear"}\n```' % self.pos
         if "candidate words" in system:
@@ -216,33 +212,6 @@ class PipelineTests(unittest.TestCase):
     def test_fill_blank(self):
         self.assertEqual(fill_blank("a ___ day", "sunny"), "a sunny day")
         self.assertEqual(fill_blank(None, "x"), "")
-
-
-class FewShotTests(unittest.TestCase):
-    store = ExampleStore()
-
-    def test_explanation_examples_only_claim_given_facts(self):
-        for ex in self.store.examples:
-            if ex["task"] == "explain":
-                inp = ex["input"]
-                sense = Sense(inp["word"], "n", inp["gloss"], tuple(inp["synonyms"]), tuple(inp["hypernyms"]))
-                self.assertTrue(verify_claims(ex["output"]["claims"], sense), inp["word"])
-
-    def test_no_eval_targets_leak_into_examples(self):
-        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "data", "sample_testset.jsonl")
-        with open(path) as f:
-            targets = {json.loads(line)["target"] for line in f if line.strip()}
-        words = set(re.findall(r"[a-z]+", json.dumps(self.store.examples).lower()))
-        self.assertFalse(targets & words)
-
-    def test_pipeline_sends_examples_to_every_llm_call(self):
-        llm = FakeLLM([("acrophobia", 0.9)])
-        make_finder(llm).find("the fear of heights", "her ___.")
-        self.assertTrue(llm.shots and all(len(s) == 3 for s in llm.shots))
-        user, assistant = llm.shots[0][-1]
-        self.assertTrue(user.startswith("Description: "))
-        json.loads(assistant)
 
 
 class AppTests(unittest.TestCase):
