@@ -24,7 +24,7 @@ class FakeLLM(LLM):
     def __init__(self, proposals, explain_claims=None, pos="n"):
         self.proposals, self.explain_claims, self.pos = proposals, explain_claims, pos
 
-    def complete(self, system, user):
+    def complete(self, system, user, examples=()):
         if "Return JSON with keys: pos" in system:
             return '```json\n{"pos": "%s", "form": "base", "first_letter": null, "category": "fear"}\n```' % self.pos
         if "candidate words" in system:

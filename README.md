@@ -9,6 +9,9 @@ over WordNet definitions propose candidates; a WordNet rule engine filters and r
 1. **Constraint extraction** (`llm.py`): part of speech and word form from the sentence slot, first-letter hint from the description. Falls back to rule-based heuristics without an LLM.
 2. **Candidate generation** (`llm.py`, `datamuse.py`, `embeddings.py`): LLM proposals, Datamuse `ml=` query, nearest WordNet definitions (TF-IDF by default, swappable for dense embeddings).
 3. **WordNet rule engine** (`rules.py`): rejects non-words, wrong first letter and wrong part of speech; picks the sense closest to the description and scores its WordNet facts against the description.
+Every LLM call is few-shot: `fewshot.py` sends the 3 most similar examples from the knowledge store
+`wordfinder/prompt_examples.jsonl` as earlier conversation turns. Never use evaluation target words in it.
+
 4. **Rerank, explain, clarify** (`ranking.py`, `explain.py`): weighted sum of source score, embedding similarity and rule score. Explanations may only cite synonyms/hypernyms that exist in WordNet (LLM claims are verified, otherwise a template built from WordNet is used). If the top two are nearly tied, one clarifying question is generated.
 
 ## Setup
