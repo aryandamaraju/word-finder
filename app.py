@@ -1,6 +1,9 @@
 """Minimal web front end (Flask). Run: python app.py"""
 from __future__ import annotations
 
+import uuid
+from collections import OrderedDict
+
 from flask import Flask, jsonify, request
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -27,7 +30,9 @@ button{background:#1F3F7A;color:#fff;border:0;padding:10px 18px;border-radius:6p
 <div class="side" id="side"><b>Not it? Quick question</b><p id="q"></p><div id="opts"></div></div>
 </main><script>
 const $=id=>document.getElementById(id);
+let lastId=null;
 function show(data){
+  lastId=data.request_id;
   $('out').innerHTML=data.results.map((r,i)=>`<div class="r"><b>${i+1}. ${r.word}</b>
    <span class="meta">${r.pos||''} score ${r.score.toFixed(2)}</span><div>${r.explanation||''}</div>
    <div class="meta">${r.filled||''}</div></div>`).join('')||'<p>No candidates passed the rules.</p>';
@@ -41,15 +46,16 @@ function show(data){
 async function run(option){
   const url=option?'/api/answer':'/api/find';
   const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({description:$('d').value,sentence:$('s').value,option})});
+    body:JSON.stringify({description:$('d').value,sentence:$('s').value,option,request_id:lastId})});
   show(await res.json());
 }
 $('go').onclick=()=>run(null);
 </script></body></html>"""
 
 
-def serialise(result):
+def serialise(result, request_id=None):
     return {
+        "request_id": request_id,
         "results": [
             {"word": c.surface or c.word, "pos": c.sense.pos if c.sense else None,
              "score": c.score, "explanation": c.explanation, "filled": c.filled_sentence}
@@ -60,9 +66,20 @@ def serialise(result):
     }
 
 
-def create_app(finder=None):
+def create_app(finder=None, cache_size=256):
     app = Flask(__name__)
     holder = {"finder": finder}
+    # Holds the exact Result from each /api/find so /api/answer can re-rank it
+    # instead of re-running the (non-deterministic) pipeline. Oldest entries drop
+    # once the cache is full so it can't grow without bound.
+    results: "OrderedDict[str, object]" = OrderedDict()
+
+    def remember(result):
+        request_id = uuid.uuid4().hex
+        results[request_id] = result
+        while len(results) > cache_size:
+            results.popitem(last=False)
+        return request_id
 
     def get_finder():
         if holder["finder"] is None:
@@ -79,16 +96,20 @@ def create_app(finder=None):
     def api_find():
         body = request.get_json(force=True)
         result = get_finder().find(body.get("description", ""), body.get("sentence") or None)
-        return jsonify(serialise(result))
+        return jsonify(serialise(result, remember(result)))
 
     @app.post("/api/answer")
     def api_answer():
         body = request.get_json(force=True)
-        f = get_finder()
-        result = f.find(body.get("description", ""), body.get("sentence") or None)
+        request_id = body.get("request_id")
+        result = results.get(request_id) if request_id else None
+        if result is None:
+            # Unknown/expired id: fall back to a fresh run so the user still gets an answer.
+            result = get_finder().find(body.get("description", ""), body.get("sentence") or None)
+            request_id = remember(result)
         if result.question and body.get("option"):
-            result = f.answer(result, body["option"])
-        return jsonify(serialise(result))
+            result = get_finder().answer(result, body["option"])
+        return jsonify(serialise(result, request_id))
 
     return app
 

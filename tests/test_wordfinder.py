@@ -15,7 +15,7 @@ from wordfinder.llm import LLM, heuristic_constraints, parse_first_letters, pars
 from wordfinder.morphology import inflect, lemma_guesses  # noqa: E402
 from wordfinder.pipeline import VARIANTS, WordFinder, fill_blank  # noqa: E402
 from wordfinder.ranking import apply_answer  # noqa: E402
-from wordfinder.types import Candidate, Constraints, Sense  # noqa: E402
+from wordfinder.types import Candidate, Constraints, Question, Result, Sense  # noqa: E402
 
 
 class FakeLLM(LLM):
@@ -223,6 +223,45 @@ class AppTests(unittest.TestCase):
         r = client.post("/api/find", json={"description": "the fear of heights", "sentence": "her ___."})
         data = r.get_json()
         self.assertEqual(data["results"][0]["word"], "acrophobia")
+
+    def test_answer_reranks_cached_result_without_rerunning(self):
+        """/api/answer must re-rank the exact Result from /api/find, not run find() again."""
+        from app import create_app
+
+        calls = {"find": 0, "answer": []}
+
+        class FakeFinder:
+            def find(self, description, sentence=None):
+                calls["find"] += 1
+                q = Question("Is it a noun or a verb?", {"a noun": ["x"], "a verb": ["y"]})
+                return Result(constraints=Constraints(), ranked=[Candidate(word="x")],
+                              rejected=[], question=q)
+
+            def answer(self, result, option):
+                calls["answer"].append((result, option))
+                result.question = None
+                return result
+
+        client = create_app(FakeFinder()).test_client()
+        find = client.post("/api/find", json={"description": "d"}).get_json()
+        rid = find["request_id"]
+        self.assertIsNotNone(rid)
+        self.assertIsNotNone(find["question"])
+
+        ans = client.post("/api/answer", json={"request_id": rid, "option": "a noun"}).get_json()
+        # find() ran exactly once: the answer re-used the cached result object.
+        self.assertEqual(calls["find"], 1)
+        self.assertEqual(len(calls["answer"]), 1)
+        self.assertIsNone(ans["question"])
+        self.assertEqual(ans["request_id"], rid)
+
+    def test_answer_with_unknown_id_falls_back_to_fresh_run(self):
+        from app import create_app
+
+        client = create_app(make_finder(FakeLLM([("acrophobia", 0.9)]))).test_client()
+        r = client.post("/api/answer", json={"request_id": "bogus", "description": "the fear of heights"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNotNone(r.get_json()["request_id"])
 
 
 if __name__ == "__main__":
