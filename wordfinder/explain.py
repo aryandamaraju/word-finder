@@ -35,7 +35,8 @@ def verify_claims(claims, sense: Sense) -> bool:
     return True
 
 
-def llm_explanation(llm: Optional[LLM], description: str, sense: Sense) -> Optional[str]:
+def llm_explanation(llm: Optional[LLM], description: str, sense: Sense,
+                    examples=()) -> Optional[str]:
     """An LLM-written explanation, or None if it is missing or makes an unsupported claim."""
     if llm is None:
         return None
@@ -46,6 +47,7 @@ def llm_explanation(llm: Optional[LLM], description: str, sense: Sense) -> Optio
                 word=sense.lemma, description=description, gloss=sense.gloss,
                 synonyms=", ".join(sense.synonyms) or "(none)",
                 hypernyms=", ".join(sense.hypernyms) or "(none)"),
+            examples,
         )
         data = parse_json(raw)
     except Exception:
@@ -55,5 +57,5 @@ def llm_explanation(llm: Optional[LLM], description: str, sense: Sense) -> Optio
     return data["explanation"] if verify_claims(data.get("claims", []), sense) else None
 
 
-def explain(llm: Optional[LLM], description: str, sense: Sense) -> str:
-    return llm_explanation(llm, description, sense) or template_explanation(sense)
+def explain(llm: Optional[LLM], description: str, sense: Sense, examples=()) -> str:
+    return llm_explanation(llm, description, sense, examples) or template_explanation(sense)

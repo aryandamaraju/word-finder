@@ -7,6 +7,7 @@ from typing import Optional
 from .datamuse import DatamuseClient
 from .embeddings import DefinitionIndex, Embedder
 from .explain import explain
+from .fewshot import ExampleStore
 from .lexicon import Lexicon
 from .llm import LLM, extract_constraints, propose_candidates
 from .morphology import inflect
@@ -38,6 +39,7 @@ class WordFinder:
         self.lexicon, self.embedder, self.llm = lexicon, embedder, llm
         self.datamuse, self._index, self.weights, self.top_n = datamuse, index, weights, top_n
         self.rules = RuleEngine(lexicon, embedder)
+        self.examples = ExampleStore()  # few-shot examples for every LLM prompt
 
     @property
     def index(self) -> DefinitionIndex:
@@ -51,14 +53,17 @@ class WordFinder:
         llm = self.llm if use_llm else None
         if use_rules or use_retrieval:
             self.index  # builds the index once; this also fits the embedder the rules rely on
-        constraints = extract_constraints(llm, description, sentence)
+        query = f"{description} {sentence or ''}"
+        constraints = extract_constraints(llm, description, sentence,
+                                          self.examples.turns("constraints", query))
 
         cands: dict = {}
 
         def get(word: str) -> Candidate:
             return cands.setdefault(word, Candidate(word=word))
 
-        for word, conf in propose_candidates(llm, description, sentence, constraints):
+        for word, conf in propose_candidates(llm, description, sentence, constraints,
+                                             examples=self.examples.turns("propose", query)):
             c = get(word)
             c.llm_conf = max(c.llm_conf, conf)
             c.sources.add("llm")
@@ -90,10 +95,11 @@ class WordFinder:
             ranked = sorted(pool, key=lambda c: -c.score)
 
         ranked = ranked[: max(self.top_n, 10)]
+        explain_shots = self.examples.turns("explain", query)
         for c in ranked[: self.top_n]:
             if c.sense is not None:
                 c.surface = inflect(c.sense.lemma, c.sense.pos, constraints.form)
-                c.explanation = explain(llm, description, c.sense)
+                c.explanation = explain(llm, description, c.sense, explain_shots)
             else:
                 c.surface = c.word
             c.filled_sentence = fill_blank(sentence, c.surface)

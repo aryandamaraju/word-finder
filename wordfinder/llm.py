@@ -24,7 +24,8 @@ LETTER_RE = re.compile(
 
 
 class LLM:
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, examples=()) -> str:
+        """``examples`` are (user, assistant) few-shot pairs sent before ``user``."""
         raise NotImplementedError
 
 
@@ -40,10 +41,14 @@ class AnthropicLLM(LLM):
         self.max_tokens = max_tokens
         self._client = anthropic.Anthropic()
 
-    def complete(self, system, user):
+    def complete(self, system, user, examples=()):
+        messages = []
+        for ex_user, ex_assistant in examples:
+            messages += [{"role": "user", "content": ex_user},
+                         {"role": "assistant", "content": ex_assistant}]
+        messages.append({"role": "user", "content": user})
         msg = self._client.messages.create(
-            model=self.model, max_tokens=self.max_tokens, system=system,
-            messages=[{"role": "user", "content": user}],
+            model=self.model, max_tokens=self.max_tokens, system=system, messages=messages,
         )
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 
@@ -97,7 +102,8 @@ def heuristic_constraints(description: str, sentence: Optional[str]) -> Constrai
     return c
 
 
-def extract_constraints(llm: Optional[LLM], description: str, sentence: Optional[str]) -> Constraints:
+def extract_constraints(llm: Optional[LLM], description: str, sentence: Optional[str],
+                        examples=()) -> Constraints:
     base = heuristic_constraints(description, sentence)
     if llm is None:
         return base
@@ -105,6 +111,7 @@ def extract_constraints(llm: Optional[LLM], description: str, sentence: Optional
         raw = llm.complete(
             prompts.CONSTRAINT_SYSTEM,
             prompts.CONSTRAINT_USER.format(description=description, sentence=sentence or "(none)"),
+            examples,
         )
         data = parse_json(raw)
     except Exception:
@@ -124,7 +131,7 @@ def extract_constraints(llm: Optional[LLM], description: str, sentence: Optional
 
 
 def propose_candidates(llm: Optional[LLM], description: str, sentence: Optional[str],
-                       constraints: Constraints, n: int = 10) -> list:
+                       constraints: Constraints, n: int = 10, examples=()) -> list:
     """Return [(word, confidence)] proposed by the LLM; [] if no LLM or on failure."""
     if llm is None:
         return []
@@ -134,6 +141,7 @@ def propose_candidates(llm: Optional[LLM], description: str, sentence: Optional[
             prompts.PROPOSE_USER.format(
                 description=description, sentence=sentence or "(none)",
                 constraints=json.dumps(constraints.__dict__)),
+            examples,
         )
         data = parse_json(raw)
     except Exception:
