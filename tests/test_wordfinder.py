@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,6 +12,7 @@ from fixtures import make_lexicon  # noqa: E402
 from wordfinder.datamuse import DatamuseClient, context_words  # noqa: E402
 from wordfinder.embeddings import TfidfEmbedder  # noqa: E402
 from wordfinder.explain import template_explanation, verify_claims  # noqa: E402
+from wordfinder.fewshot import ExampleStore, format_user  # noqa: E402
 from wordfinder.llm import LLM, heuristic_constraints, parse_first_letters, parse_json  # noqa: E402
 from wordfinder.morphology import inflect, lemma_guesses  # noqa: E402
 from wordfinder.pipeline import VARIANTS, WordFinder, fill_blank  # noqa: E402
@@ -156,6 +158,79 @@ class ExplanationTests(unittest.TestCase):
         self.assertFalse(verify_claims([{"relation": "hypernym", "word": "disease"}], self.sense))
         self.assertFalse(verify_claims([{"relation": "antonym", "word": "x"}], self.sense))
         self.assertFalse(verify_claims("nope", self.sense))
+
+
+class FewShotTests(unittest.TestCase):
+    def make_store(self, examples):
+        f = tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False, encoding="utf-8")
+        for ex in examples:
+            f.write(json.dumps(ex) + "\n")
+        f.close()
+        self.addCleanup(os.remove, f.name)
+        return ExampleStore(path=f.name)
+
+    def test_loads_the_real_knowledge_store(self):
+        store = ExampleStore()
+        self.assertGreater(len(store.examples), 0)
+        for ex in store.examples:
+            self.assertIn(ex["task"], ("constraints", "propose", "explain"))
+            self.assertIn("description", ex["input"])
+
+    def test_real_store_retrieves_the_closest_propose_example(self):
+        store = ExampleStore()
+        turns = store.turns("propose", "in a way that shows you didn't want to", k=1)
+        self.assertIn("reluctantly", turns[0][1])
+
+    def test_turns_only_returns_the_requested_task(self):
+        store = self.make_store([
+            {"task": "constraints", "input": {"description": "fear of heights", "sentence": None},
+             "output": {"pos": "n"}},
+            {"task": "propose", "input": {"description": "fear of heights", "sentence": None, "constraints": {}},
+             "output": []},
+        ])
+        turns = store.turns("constraints", "fear of heights")
+        self.assertEqual(len(turns), 1)
+        self.assertIn("fear of heights", turns[0][0])
+
+    def test_turns_respects_k(self):
+        examples = [
+            {"task": "constraints", "input": {"description": f"topic number {i} about fear", "sentence": None},
+             "output": {"pos": "n"}}
+            for i in range(5)
+        ]
+        store = self.make_store(examples)
+        self.assertEqual(len(store.turns("constraints", "fear", k=2)), 2)
+
+    def test_most_similar_example_sits_last_next_to_the_real_question(self):
+        store = self.make_store([
+            {"task": "constraints", "input": {"description": "something about cooking pasta", "sentence": None},
+             "output": {"pos": "n"}},
+            {"task": "constraints", "input": {"description": "the fear of enclosed spaces", "sentence": None},
+             "output": {"pos": "n"}},
+        ])
+        turns = store.turns("constraints", "the fear of small enclosed spaces", k=2)
+        self.assertIn("enclosed spaces", turns[-1][0])
+
+    def test_turns_empty_when_no_examples_for_task(self):
+        store = self.make_store([
+            {"task": "propose", "input": {"description": "x", "sentence": None, "constraints": {}}, "output": []},
+        ])
+        self.assertEqual(store.turns("constraints", "anything"), [])
+
+    def test_format_user_defaults_missing_sentence_to_none_placeholder(self):
+        text = format_user("constraints", {"description": "fear of heights", "sentence": None})
+        self.assertEqual(text, "Description: fear of heights\nSentence: (none)")
+
+    def test_format_user_propose_embeds_constraints_as_json(self):
+        text = format_user("propose", {"description": "fear of heights", "sentence": "x ___ y",
+                                       "constraints": {"pos": "n"}})
+        self.assertIn('"pos": "n"', text)
+
+    def test_format_user_explain_joins_synonyms_and_defaults_empty_to_none(self):
+        text = format_user("explain", {"word": "acrophobia", "description": "fear of heights",
+                                       "gloss": "a fear of heights", "synonyms": [], "hypernyms": ["phobia"]})
+        self.assertIn("Synonyms: (none)", text)
+        self.assertIn("Hypernyms: phobia", text)
 
 
 class PipelineTests(unittest.TestCase):
