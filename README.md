@@ -21,14 +21,10 @@ pip install -r requirements.txt
 python -c "import nltk; nltk.download('wordnet')"   # also downloaded automatically on first run
 ```
 
-Optional LLM (the team has not fixed a model yet, so none is hard-coded):
-
 ```bash
-export ANTHROPIC_API_KEY=...
-export WORDFINDER_MODEL=<model name>
+export OPENAI_API_KEY=...
+export WORDFINDER_MODEL=gpt-4o-mini
 ```
-
-Without these the system still runs using Datamuse, WordNet retrieval and the heuristics.
 
 ## Run
 
@@ -42,7 +38,7 @@ python -m unittest discover -s tests
 
 `python eval/run_eval.py data/sample_testset.jsonl` compares four variants (LLM only, LLM + Datamuse,
 LLM + WordNet, full) on top-1/3/10 accuracy. `data/sample_testset.jsonl` has only six example items so the
-script can be tried; the team still needs to write the real test set.
+script can be tried.
 
 `eval/build_testset.py` can generate items from WordNet glosses, but those are **circular** for any system that
 retrieves over WordNet definitions (the description is the answer's own definition), so `run_eval.py` skips them by
