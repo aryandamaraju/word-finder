@@ -11,10 +11,10 @@ from .pipeline import WordFinder
 
 def build_finder(use_llm: bool = True, use_datamuse: bool = True) -> WordFinder:
     llm = None
-    if use_llm and os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("WORDFINDER_MODEL"):
-        from .llm import AnthropicLLM
+    if use_llm and os.environ.get("OPENAI_API_KEY") and os.environ.get("WORDFINDER_MODEL"):
+        from .llm import OpenAILLM
 
-        llm = AnthropicLLM()
+        llm = OpenAILLM()
     return WordFinder(
         lexicon=WordNetLexicon(),
         embedder=TfidfEmbedder(),

@@ -29,28 +29,28 @@ class LLM:
         raise NotImplementedError
 
 
-class AnthropicLLM(LLM):
-    """Calls the Anthropic Messages API. Set ANTHROPIC_API_KEY and WORDFINDER_MODEL."""
+class OpenAILLM(LLM):
+    """Calls the OpenAI API. Set OPENAI_API_KEY and WORDFINDER_MODEL."""
 
     def __init__(self, model: Optional[str] = None, max_tokens: int = 600):
-        import anthropic
+        import openai
 
         self.model = model or os.environ.get("WORDFINDER_MODEL")
         if not self.model:
             raise ValueError("Set WORDFINDER_MODEL (the team has not fixed a model yet)")
         self.max_tokens = max_tokens
-        self._client = anthropic.Anthropic()
+        self._client = openai.OpenAI()
 
     def complete(self, system, user, examples=()):
-        messages = []
+        messages = [{"role": "system", "content": system}]
         for ex_user, ex_assistant in examples:
             messages += [{"role": "user", "content": ex_user},
                          {"role": "assistant", "content": ex_assistant}]
         messages.append({"role": "user", "content": user})
-        msg = self._client.messages.create(
-            model=self.model, max_tokens=self.max_tokens, system=system, messages=messages,
+        resp = self._client.chat.completions.create(
+            model=self.model, max_tokens=self.max_tokens, messages=messages,
         )
-        return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        return resp.choices[0].message.content
 
 
 def parse_json(text: str):

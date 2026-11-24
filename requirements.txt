@@ -4,5 +4,5 @@ numpy
 scikit-learn
 flask
 # optional
-# anthropic
+# openai
 # sentence-transformers
