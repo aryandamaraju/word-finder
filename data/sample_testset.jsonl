@@ -4,3 +4,25 @@
 {"description": "a sudden strong dislike for something you have to do again and again", "sentence": null, "target": "aversion", "source": "human"}
 {"description": "someone who walks in their sleep", "sentence": null, "target": "sleepwalker", "source": "human"}
 {"description": "so careful about small details that it can be annoying, starts with p", "sentence": "My boss is ___ about formatting.", "target": "particular", "source": "human"}
+{"description": "a place where books are kept and can be borrowed", "sentence": "After class, she walked to the ___ to study.", "target": "library", "source": "human"}
+{"description": "an irrational fear of spiders", "sentence": null, "target": "arachnophobia", "source": "human"}
+{"description": "a person who studies the stars and planets", "sentence": "My uncle is an ___ who works at the observatory.", "target": "astronomer", "source": "human"}
+{"description": "a strong desire to eat", "sentence": "Running a marathon always gives me a huge ___.", "target": "appetite", "source": "human"}
+{"description": "a feeling of being embarrassed or ashamed, starts with h", "sentence": "He felt a wave of ___ when he tripped on stage.", "target": "humiliation", "source": "human"}
+{"description": "to express gratitude to someone", "sentence": "He wanted to ___ his coach for years of support.", "target": "thank", "source": "human"}
+{"description": "to make something less difficult", "sentence": "The new software should ___ the filing process.", "target": "simplify", "source": "human"}
+{"description": "to give up a position or job formally", "sentence": "She decided to ___ from her role as manager.", "target": "resign", "source": "human"}
+{"description": "to look at something for a long time, often in surprise", "sentence": "He could only ___ at the enormous bill.", "target": "stare", "source": "human"}
+{"description": "to put off doing something until later", "sentence": "I always ___ my homework until the night before.", "target": "postpone", "source": "human"}
+{"description": "showing or feeling no emotion", "sentence": "His face stayed completely ___ during the interview.", "target": "expressionless", "source": "human"}
+{"description": "lacking experience or skill in something", "sentence": "As a ___ cook, she still needed the recipe.", "target": "inexperienced", "source": "human"}
+{"description": "easily upset or offended by criticism", "sentence": "He's pretty ___ about comments on his work.", "target": "sensitive", "source": "human"}
+{"description": "unable to be persuaded to change one's mind", "sentence": "Despite everyone's arguments, she remained ___.", "target": "stubborn", "source": "human"}
+{"description": "very large in size or amount", "sentence": "They built an ___ warehouse outside of town.", "target": "enormous", "source": "human"}
+{"description": "feeling or showing anxious uncertainty about something", "sentence": "He was ___ about speaking in front of the class.", "target": "nervous", "source": "human"}
+{"description": "in a way that happens by chance, not planned", "sentence": "They met ___ at the grocery store.", "target": "accidentally", "source": "human"}
+{"description": "shows careful attention to detail ", "sentence": "She wrapped the gift very ___.", "target": "carefully", "source": "human"}
+{"description": "in a way that happens very often", "sentence": "He visits his grandmother ___.", "target": "frequently", "source": "human"}
+{"description": "a strong feeling of worry or unease about something that might happen", "sentence": null, "target": "anxiety", "source": "human"}
+{"description": "a deep feeling of sadness, especially over a loss", "sentence": null, "target": "grief", "source": "human"}
+{"description": "a quality of being funny or amusing", "sentence": "Her ___ made even the worst days bearable.", "target": "humor", "source": "human"}
