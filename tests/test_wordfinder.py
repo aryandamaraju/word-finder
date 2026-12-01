@@ -74,6 +74,11 @@ class ConstraintTests(unittest.TestCase):
         self.assertIsNone(heuristic_constraints("x", "It was ___ today").pos)
         self.assertIsNone(heuristic_constraints("x", None).pos)
 
+    def test_linking_verb_slot_takes_adjective(self):
+        self.assertEqual(heuristic_constraints("x", "She was feeling ___.").pos, "a")
+        self.assertEqual(heuristic_constraints("x", "He looked ___ after the news.").pos, "a")
+        self.assertEqual(heuristic_constraints("x", "The soup tasted ___.").pos, "a")
+
     def test_parse_json_handles_fences_and_noise(self):
         self.assertEqual(parse_json('sure!\n```json\n{"a": 1}\n```'), {"a": 1})
         self.assertEqual(parse_json('text [1, 2] more'), [1, 2])

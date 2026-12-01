@@ -14,7 +14,16 @@ from . import prompts
 from .types import Constraints
 
 DETERMINERS = {"a", "an", "the", "her", "his", "their", "my", "our", "your", "its", "this", "that"}
-BE_FORMS = {"is", "was", "are", "were", "be", "been", "being", "feel", "felt", "seem", "seemed"}
+BE_FORMS = {"is", "was", "are", "were", "be", "been", "being"}
+LINKING_VERBS = {
+    "feel", "feels", "felt", "feeling",
+    "seem", "seems", "seemed", "seeming",
+    "look", "looks", "looked", "looking",
+    "sound", "sounds", "sounded", "sounding",
+    "appear", "appears", "appeared", "appearing",
+    "taste", "tastes", "tasted", "tasting",
+    "smell", "smells", "smelled", "smelling",
+}
 INTENSIFIERS = {"very", "quite", "so", "too", "really", "extremely", "rather"}
 BLANK_RE = re.compile(r"_{2,}")
 LETTER_RE = re.compile(
@@ -95,8 +104,10 @@ def heuristic_constraints(description: str, sentence: Optional[str]) -> Constrai
         c.pos = "n" if (not nxt or nxt in ".,;!?" or nxt in {"of", "and", "to", "in", "on"}) else None
     elif prev in INTENSIFIERS:
         c.pos = "a"
+    elif prev in LINKING_VERBS:
+        c.pos = "a"
     elif prev in BE_FORMS:
-        c.pos = None  # adjective or participle: too ambiguous to constrain
+        c.pos = None  # adjective or noun complement: too ambiguous to constrain
     if prev in {"many", "several", "few", "these", "those", "two", "three"}:
         c.pos, c.form = "n", "plural"
     return c
