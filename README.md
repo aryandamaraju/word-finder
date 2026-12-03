@@ -37,8 +37,7 @@ python -m unittest discover -s tests
 ## Evaluation
 
 `python eval/run_eval.py data/sample_testset.jsonl` compares four variants (LLM only, LLM + Datamuse,
-LLM + WordNet, full) on top-1/3/10 accuracy. `data/sample_testset.jsonl` has only six example items so the
-script can be tried.
+LLM + WordNet, full) on top-1/3/10 accuracy. `data/sample_testset.jsonl` currently has 28 items.
 
 `eval/build_testset.py` can generate items from WordNet glosses, but those are **circular** for any system that
 retrieves over WordNet definitions (the description is the answer's own definition), so `run_eval.py` skips them by
@@ -47,8 +46,14 @@ default. Paraphrase them or use human-written items for headline numbers.
 ## Status and known limits
 
 - Unit tests (`tests/`) run on a small hand-written lexicon with a fake LLM and a fake Datamuse session. They check the pipeline logic.
-- **Not yet run end to end** against real WordNet via NLTK, the live Datamuse API, or a real LLM: these were not reachable from the environment where this code was written. Run the CLI once on your machine before relying on it, and expect to tune the weights in `ranking.py` and the tie margin.
+- Has been run end to end against real WordNet via NLTK, the live Datamuse API, and a real LLM (`gpt-4o-mini`). The ranking weights in `ranking.py` and the clarifying-question tie margin are still hand-set, not tuned on held-out data.
+- `WordNetLexicon`'s first use lazily opens the WordNet zip file via NLTK, which isn't thread-safe: two concurrent requests hitting `/api/find` before that first load finishes can both 500 with an `AssertionError`. Flask's dev server retries fine after the first load completes, but this should be fixed before a live demo with multiple simultaneous users.
 - Embeddings are TF-IDF over definitions, which is weak for loose descriptions. Plug in `SentenceTransformerEmbedder` (or another dense model) when a model is chosen.
 - Morphology is rule-based: irregular forms beyond a short list and consonant doubling ("jogged") are not handled.
 - WordNet has little slang and few recent words.
 - Not implemented yet: constrained decoding (stretch goal).
+
+## Next steps
+
+- Tune the ranking weights in `ranking.py` (currently 0.3 source / 0.4 similarity / 0.3 rule, hand-set)
+- Test variations of the prompts in `prompts.py` and the worked examples in `wordfinder/prompt_examples.jsonl` to see what actually improves `gpt-4o-mini`'s output.
