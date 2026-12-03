@@ -39,10 +39,9 @@ python -m unittest discover -s tests
 `python eval/run_eval.py data/sample_testset.jsonl` compares four variants (LLM only, LLM + Datamuse,
 LLM + WordNet, full) on top-1/3/10 accuracy. `data/sample_testset.jsonl` currently has 28 items.
 
-`eval/build_testset.py` can generate items from WordNet glosses, but those are **circular** for any system that
-retrieves over WordNet definitions (the description is the answer's own definition), so `run_eval.py` skips them by
-default. Paraphrase them or use human-written items for headline numbers.
-
+`eval/build_testset.py` auto-generates more items from WordNet glosses,
+but each description is just the target word's own dictionary definition — **circular** for a system that
+searches WordNet definitions. `run_eval.py` excludes these (`source="wordnet_gloss"`) by default.
 ## Status and known limits
 
 - Unit tests (`tests/`) run on a small hand-written lexicon with a fake LLM and a fake Datamuse session. They check the pipeline logic.
