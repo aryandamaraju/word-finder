@@ -4,3 +4,4 @@ __pycache__/
 nltk_data/
 data/gloss_testset.jsonl
 .env
+venv/

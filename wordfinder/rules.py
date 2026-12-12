@@ -53,6 +53,12 @@ class RuleEngine:
         if constraints.first_letters and lemma[:1] not in constraints.first_letters:
             return self._reject(cand, f"does not start with one of '{constraints.first_letters}'")
         allowed = [s for s in senses if constraints.pos is None or s.pos == constraints.pos]
+        pos_exact = bool(allowed)
+        if not allowed and constraints.pos in ("a", "r"):
+            # Adjective and adverb slots are easily confused ("wrapped it very ___" takes an
+            # adverb, "was very ___" an adjective), so accept the other one with a lower score.
+            other = "r" if constraints.pos == "a" else "a"
+            allowed = [s for s in senses if s.pos == other]
         if not allowed:
             need = POS_NAMES.get(constraints.pos, constraints.pos)
             return self._reject(cand, f"has no {need} sense, but the sentence needs one")
@@ -62,7 +68,7 @@ class RuleEngine:
         best = int(np.argmax(sims))
         cand.sense = allowed[best]
         cand.embed_sim = float(max(0.0, sims[best]))
-        pos_match = 1.0 if constraints.pos else 0.5
+        pos_match = (1.0 if pos_exact else 0.25) if constraints.pos else 0.5
         cand.rule_score = 0.5 * pos_match + 0.5 * self.overlap(description, cand.sense)
         cand.passed = True
         return cand

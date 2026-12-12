@@ -53,7 +53,12 @@ class Candidate:
 
     @property
     def source_score(self) -> float:
-        return max(self.llm_conf, self.datamuse)
+        # Datamuse scores are normalised so its top hit is always 1.0, even for a poor match.
+        # Count that fully only when another source (LLM or retrieval) also proposed the word.
+        if "llm" in self.sources:
+            return self.llm_conf
+        corroborated = len(self.sources) > 1
+        return self.datamuse * (1.0 if corroborated else 0.5)
 
 
 @dataclass
@@ -68,3 +73,5 @@ class Result:
     ranked: list
     rejected: list
     question: Optional[Question] = None
+    llm_raw: list = field(default_factory=list)  # (word, confidence) as the LLM proposed them
+    warnings: list = field(default_factory=list)  # e.g. LLM call failed (no credits, bad key)

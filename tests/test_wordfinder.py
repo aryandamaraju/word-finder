@@ -344,5 +344,231 @@ class AppTests(unittest.TestCase):
         self.assertIsNotNone(r.get_json()["request_id"])
 
 
+class TransparencyTests(unittest.TestCase):
+    def test_api_exposes_raw_llm_output_and_rejections(self):
+        from app import create_app
+
+        llm = FakeLLM([("acrophobia", 0.9), ("zzzzz", 0.8)])
+        client = create_app(make_finder(llm)).test_client()
+        data = client.post("/api/find", json={"description": "the fear of heights"}).get_json()
+        self.assertEqual([o["word"] for o in data["llm_raw"]], ["acrophobia", "zzzzz"])
+        rejected = {r["word"]: r["reason"] for r in data["rejected"]}
+        self.assertIn("zzzzz", rejected)
+        self.assertTrue(rejected["zzzzz"])
+        self.assertIn("pos", data["constraints"])
+        self.assertIn("llm", data["results"][0]["sources"])
+
+
+class ConcurrencyTests(unittest.TestCase):
+    def test_index_is_built_once_under_concurrent_first_requests(self):
+        import threading
+        import time
+
+        from wordfinder.embeddings import TfidfEmbedder
+        from wordfinder.pipeline import WordFinder
+        from tests.fixtures import make_lexicon
+
+        class SlowEmbedder(TfidfEmbedder):
+            fits = 0
+
+            def fit(self, texts):
+                SlowEmbedder.fits += 1
+                time.sleep(0.2)  # widen the race window
+                super().fit(texts)
+
+        finder = WordFinder(make_lexicon(), SlowEmbedder())
+        threads = [threading.Thread(target=lambda: finder.index) for _ in range(6)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(SlowEmbedder.fits, 1)
+
+    def test_finder_is_built_once_under_concurrent_first_requests(self):
+        import threading
+        import time
+        from unittest import mock
+
+        import wordfinder.factory as factory
+        from app import create_app
+
+        built = []
+
+        def slow_build():
+            time.sleep(0.2)
+            f = make_finder(FakeLLM([("acrophobia", 0.9)]))
+            built.append(f)
+            return f
+
+        with mock.patch.object(factory, "build_finder", slow_build):
+            client = create_app().test_client()
+            codes = []
+            threads = [threading.Thread(target=lambda: codes.append(
+                client.post("/api/find", json={"description": "fear of heights"}).status_code))
+                for _ in range(4)]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+        self.assertEqual(codes, [200] * 4)
+        self.assertEqual(len(built), 1)
+
+
+class LeakageTests(unittest.TestCase):
+    def test_no_eval_target_appears_in_prompt_examples(self):
+        """The README rule: evaluation target words must never be in the few-shot store."""
+        import json
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        store = (root / "wordfinder" / "prompt_examples.jsonl").read_text().lower()
+        targets = [json.loads(l)["target"].lower()
+                   for l in (root / "data" / "sample_testset.jsonl").read_text().splitlines() if l.strip()]
+        leaked = [t for t in targets if re.search(r"\b" + re.escape(t) + r"\b", store)]
+        self.assertEqual(leaked, [])
+
+
+class RankingFixTests(unittest.TestCase):
+    def test_datamuse_only_candidate_is_discounted_unless_corroborated(self):
+        alone = Candidate(word="a", datamuse=1.0, sources={"datamuse"})
+        agreed = Candidate(word="b", datamuse=1.0, sources={"datamuse", "retrieval"})
+        self.assertEqual(alone.source_score, 0.5)
+        self.assertEqual(agreed.source_score, 1.0)
+
+    def test_llm_failure_is_reported_as_warning(self):
+        class BrokenLLM(FakeLLM):
+            last_error = None
+
+            def complete(self, system, user, examples=()):
+                self.last_error = "RateLimitError: no credits"
+                raise RuntimeError("boom")
+
+        res = make_finder(BrokenLLM([])).find("the fear of heights")
+        self.assertTrue(res.warnings)
+        self.assertIn("no credits", res.warnings[0])
+
+    def test_weak_results_get_no_explanation_and_are_hidden_in_ui(self):
+        from app import create_app
+
+        client = create_app(make_finder(FakeLLM([("acrophobia", 0.95)]))).test_client()
+        data = client.post("/api/find", json={"description": "the fear of heights"}).get_json()
+        self.assertEqual(data["results"][0]["word"], "acrophobia")
+        self.assertTrue(data["results"][0]["explanation"])
+        top = data["results"][0]["score"]
+        self.assertTrue(all(r["score"] >= 0.6 * top for r in data["results"]))
+        self.assertEqual(data["warnings"], [])
+
+
+class EvalSpeedTests(unittest.TestCase):
+    def test_explain_results_false_skips_explanations(self):
+        res = make_finder(FakeLLM([("acrophobia", 0.9)])).find("the fear of heights", explain_results=False)
+        self.assertEqual(res.ranked[0].word, "acrophobia")
+        self.assertTrue(all(not c.explanation for c in res.ranked))
+
+    def test_datamuse_alone_weight_is_tunable(self):
+        from wordfinder.ranking import Weights, source_score
+
+        c = Candidate(word="x", datamuse=1.0, sources={"datamuse"})
+        self.assertEqual(source_score(c, Weights(datamuse_alone=0.25)), 0.25)
+        self.assertEqual(source_score(c, Weights(datamuse_alone=1.0)), 1.0)
+
+
+class LlmFirstRankingTests(unittest.TestCase):
+    def test_llm_word_beats_non_llm_word_with_better_overlap_scores(self):
+        """The failure seen in the first eval: a retrieval+Datamuse word with strong rule/embed
+        scores must not outrank the LLM's confident answer."""
+        from wordfinder.ranking import rank
+
+        target = Candidate(word="joyful", llm_conf=0.85, sources={"llm"}, embed_sim=0.0, rule_score=0.5)
+        rival = Candidate(word="riant", datamuse=1.0, retrieved=0.44, sources={"datamuse", "retrieval"},
+                          embed_sim=0.40, rule_score=1.0)
+        self.assertEqual(rank([rival, target])[0].word, "joyful")
+
+    def test_datamuse_cannot_override_llm_confidence(self):
+        from wordfinder.ranking import rank
+
+        a = Candidate(word="sleepwalker", llm_conf=0.95, datamuse=0.5, sources={"llm", "datamuse"},
+                      rule_score=1.0)
+        b = Candidate(word="somnambulist", llm_conf=0.90, datamuse=1.0, sources={"llm", "datamuse"},
+                      rule_score=1.0)
+        self.assertEqual(rank([b, a])[0].word, "sleepwalker")
+
+    def test_without_llm_candidates_falls_back_to_other_signals(self):
+        from wordfinder.ranking import rank
+
+        weak = Candidate(word="weak", datamuse=1.0, sources={"datamuse"}, embed_sim=0.0, rule_score=0.5)
+        strong = Candidate(word="strong", retrieved=0.6, sources={"retrieval"}, embed_sim=0.6, rule_score=1.0)
+        self.assertEqual(rank([weak, strong])[0].word, "strong")
+
+
+class VerifyThenBackfillTests(unittest.TestCase):
+    def test_rules_do_not_reorder_the_llms_own_answers(self):
+        from wordfinder.ranking import rank
+
+        first = Candidate(word="a", llm_conf=0.90, sources={"llm"}, rule_score=0.0)
+        second = Candidate(word="b", llm_conf=0.85, sources={"llm"}, rule_score=1.0)
+        self.assertEqual([c.word for c in rank([second, first])], ["a", "b"])
+
+    def test_equal_confidence_keeps_llm_list_order_unless_rules_break_tie(self):
+        from wordfinder.ranking import rank
+
+        x = Candidate(word="x", llm_conf=0.9, sources={"llm"}, rule_score=0.5)
+        y = Candidate(word="y", llm_conf=0.9, sources={"llm"}, rule_score=0.5)
+        self.assertEqual([c.word for c in rank([x, y])], ["x", "y"])
+
+    def test_backfill_words_come_after_llm_words(self):
+        from wordfinder.ranking import rank
+
+        llm_word = Candidate(word="l", llm_conf=0.2, sources={"llm"})
+        backfill = Candidate(word="r", datamuse=1.0, retrieved=0.9, sources={"datamuse", "retrieval"},
+                             embed_sim=0.9, rule_score=1.0)
+        self.assertEqual(rank([backfill, llm_word])[0].word, "l")
+
+    def test_adverb_accepted_in_adjective_slot(self):
+        """ "She wrapped the gift very ___." reads as an adjective slot but takes 'carefully'."""
+        from wordfinder.lexicon import InMemoryLexicon
+        from wordfinder.rules import RuleEngine
+        from wordfinder.embeddings import TfidfEmbedder
+        from wordfinder.types import Constraints, Sense
+
+        lex = InMemoryLexicon([Sense("carefully", "r", "with care or attention to detail")])
+        emb = TfidfEmbedder()
+        emb.fit(["with care or attention to detail", "careful attention"])
+        c = RuleEngine(lex, emb).check(Candidate(word="carefully"), "careful attention", Constraints(pos="a"))
+        self.assertTrue(c.passed)
+        noun_slot = RuleEngine(lex, emb).check(Candidate(word="carefully"), "x", Constraints(pos="n"))
+        self.assertFalse(noun_slot.passed)
+
+    def test_eval_cache_gives_every_variant_the_same_llm_answer(self):
+        from wordfinder.caching import add_caches
+
+        calls = []
+
+        class CountingLLM(FakeLLM):
+            def complete(self, system, user, examples=()):
+                calls.append(user)
+                return super().complete(system, user, examples)
+
+        finder = add_caches(make_finder(CountingLLM([("acrophobia", 0.9)])))
+        finder.find("the fear of heights", explain_results=False)
+        n = len(calls)
+        finder.find("the fear of heights", explain_results=False, use_rules=False)
+        self.assertEqual(len(calls), n)
+
+
+class LetterHintParsingTests(unittest.TestCase):
+    def test_letter_phrasings(self):
+        from wordfinder.llm import parse_first_letters as f
+
+        cases = {
+            "starts with a": "a", "starts with s": "s", "starts with a-c": "abc",
+            "starts with a to c": "abc", "begins with the letter s": "s",
+            "starts with a letter from b to d": "bcd",  # used to parse as "a"
+            "starts with a letter between m and o": "mno",
+            "word that starts with an e": "e",
+            "the fear of heights, starts with a-c": "abc",
+            "the fear of heights": None,
+        }
+        for text, want in cases.items():
+            self.assertEqual(f(text), want, text)
+
+
 if __name__ == "__main__":
     unittest.main()

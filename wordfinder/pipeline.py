@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from typing import Optional
 
 from .datamuse import DatamuseClient
@@ -11,9 +12,12 @@ from .fewshot import ExampleStore
 from .lexicon import Lexicon
 from .llm import LLM, extract_constraints, propose_candidates
 from .morphology import inflect
-from .ranking import Weights, apply_answer, clarifying_question, rank
+from .ranking import Weights, apply_answer, clarifying_question, rank, source_score
 from .rules import RuleEngine
 from .types import Candidate, Result
+
+# A result is explained only if its score is at least this fraction of the top result's score.
+EXPLAIN_FRACTION = 0.6
 
 BLANK_RE = re.compile(r"_{2,}")
 
@@ -39,18 +43,23 @@ class WordFinder:
         self.lexicon, self.embedder, self.llm = lexicon, embedder, llm
         self.datamuse, self._index, self.weights, self.top_n = datamuse, index, weights, top_n
         self.rules = RuleEngine(lexicon, embedder)
+        self._index_lock = threading.Lock()
         self.examples = ExampleStore()  # few-shot examples for every LLM prompt
 
     @property
     def index(self) -> DefinitionIndex:
         if self._index is None:  # built lazily: embedding all definitions takes a while
-            self._index = DefinitionIndex(self.lexicon, self.embedder)
+            with self._index_lock:  # concurrent first requests must not build it twice
+                if self._index is None:
+                    self._index = DefinitionIndex(self.lexicon, self.embedder)
         return self._index
 
     def find(self, description: str, sentence: Optional[str] = None, use_llm: bool = True,
              use_datamuse: bool = True, use_retrieval: bool = True, use_rules: bool = True,
-             exclude_from_retrieval=()) -> Result:
+             exclude_from_retrieval=(), explain_results: bool = True) -> Result:
         llm = self.llm if use_llm else None
+        if llm is not None and hasattr(llm, "last_error"):
+            llm.last_error = None
         if use_rules or use_retrieval:
             self.index  # builds the index once; this also fits the embedder the rules rely on
         query = f"{description} {sentence or ''}"
@@ -62,8 +71,9 @@ class WordFinder:
         def get(word: str) -> Candidate:
             return cands.setdefault(word, Candidate(word=word))
 
-        for word, conf in propose_candidates(llm, description, sentence, constraints,
-                                             examples=self.examples.turns("propose", query)):
+        llm_raw = list(propose_candidates(llm, description, sentence, constraints,
+                                          examples=self.examples.turns("propose", query)))
+        for word, conf in llm_raw:
             c = get(word)
             c.llm_conf = max(c.llm_conf, conf)
             c.sources.add("llm")
@@ -91,20 +101,27 @@ class WordFinder:
             ranked = rank(pool, self.weights)
         else:  # ablation: no symbolic layer, order by candidate-source confidence only
             for c in pool:
-                c.score = c.source_score
+                c.score = source_score(c, self.weights)
             ranked = sorted(pool, key=lambda c: -c.score)
 
         ranked = ranked[: max(self.top_n, 10)]
         explain_shots = self.examples.turns("explain", query)
-        for c in ranked[: self.top_n]:
+        top_score = ranked[0].score if ranked else 0.0
+        for i, c in enumerate(ranked[: self.top_n]):
             if c.sense is not None:
                 c.surface = inflect(c.sense.lemma, c.sense.pos, constraints.form)
-                c.explanation = explain(llm, description, c.sense, explain_shots)
+                # Weak matches get no explanation: the LLM would only describe why they do not fit.
+                if explain_results and (i == 0 or c.score >= EXPLAIN_FRACTION * top_score):
+                    c.explanation = explain(llm, description, c.sense, explain_shots)
             else:
                 c.surface = c.word
             c.filled_sentence = fill_blank(sentence, c.surface)
         question = clarifying_question(ranked) if use_rules else None
-        return Result(constraints=constraints, ranked=ranked, rejected=rejected, question=question)
+        warnings = []
+        if getattr(llm, "last_error", None):
+            warnings.append(f"The LLM call failed, so results come from Datamuse and WordNet only ({llm.last_error})")
+        return Result(constraints=constraints, ranked=ranked, rejected=rejected, question=question,
+                      llm_raw=llm_raw, warnings=warnings)
 
     def answer(self, result: Result, option: str) -> Result:
         """Re-rank after the user answers the clarifying question."""

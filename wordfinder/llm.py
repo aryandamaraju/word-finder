@@ -27,7 +27,11 @@ LINKING_VERBS = {
 INTENSIFIERS = {"very", "quite", "so", "too", "really", "extremely", "rather"}
 BLANK_RE = re.compile(r"_{2,}")
 LETTER_RE = re.compile(
-    r"\b(?:starts?|begins?)\s+with\s+(?:the\s+)?(?:letters?\s+)?([a-z])(?:\s*(?:-|to)\s*([a-z]))?\b",
+    # "starts with s", "starts with a-c", "begins with the letter s",
+    # "starts with a letter from b to d", "starts with a letter between b and d"
+    r"\b(?:starts?|begins?|starting|beginning)\s+with\s+"
+    r"(?:(?:a|an|one\s+of\s+the)\s+letters?\s+(?:from\s+|between\s+|in\s+)?)?"
+    r"(?:the\s+)?(?:letters?\s+)?(?:an?\s+(?=[a-z]\b))?([a-z])\b(?:\s*(?:-|to|and|through|thru)\s*([a-z])\b)?",
     re.IGNORECASE,
 )
 
@@ -48,7 +52,8 @@ class OpenAILLM(LLM):
         if not self.model:
             raise ValueError("Set WORDFINDER_MODEL (the team has not fixed a model yet)")
         self.max_tokens = max_tokens
-        self._client = openai.OpenAI()
+        self.last_error: Optional[str] = None  # most recent API failure, shown in the UI
+        self._client = openai.OpenAI(max_retries=8)  # retry rate limits (e.g. Groq free tier) with backoff
 
     def complete(self, system, user, examples=()):
         messages = [{"role": "system", "content": system}]
@@ -56,9 +61,14 @@ class OpenAILLM(LLM):
             messages += [{"role": "user", "content": ex_user},
                          {"role": "assistant", "content": ex_assistant}]
         messages.append({"role": "user", "content": user})
-        resp = self._client.chat.completions.create(
-            model=self.model, max_tokens=self.max_tokens, messages=messages,
-        )
+        try:
+            resp = self._client.chat.completions.create(
+                model=self.model, max_tokens=self.max_tokens, messages=messages,
+                temperature=0,  # same input -> same answer, so runs and variants are comparable
+            )
+        except Exception as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"[:300]
+            raise
         return resp.choices[0].message.content
 
 

@@ -26,3 +26,30 @@
 {"description": "a strong feeling of worry or unease about something that might happen", "sentence": null, "target": "anxiety", "source": "human"}
 {"description": "a deep feeling of sadness, especially over a loss", "sentence": null, "target": "grief", "source": "human"}
 {"description": "a quality of being funny or amusing", "sentence": "Her ___ made even the worst days bearable.", "target": "humor", "source": "human"}
+{"description": "a person who studies old objects and ruins to learn about past human life", "sentence": "The ___ dug carefully at the ancient site.", "target": "archaeologist", "source": "human"}
+{"description": "the feeling of wanting to have what someone else has", "sentence": "She felt ___ when she saw her neighbor's new car.", "target": "envy", "source": "human"}
+{"description": "to make something longer or bigger than before", "sentence": "They decided to ___ the deadline by a week.", "target": "extend", "source": "human"}
+{"description": "so careful about details that it borders on obsessive", "sentence": "He is ___ about keeping his desk tidy.", "target": "meticulous", "source": "human"}
+{"description": "a feeling of deep sorrow because someone has left or ended something", "sentence": "The ___ of leaving home weighed on him.", "target": "homesickness", "source": "human"}
+{"description": "a strong feeling of dislike or hostility toward someone", "sentence": "There was clear ___ between the two rivals.", "target": "animosity", "source": "human"}
+{"description": "to look at something briefly and quickly", "sentence": "I only had time to ___ the headlines.", "target": "glance", "source": "human"}
+{"description": "the study of how the mind and behavior work", "sentence": null, "target": "psychology", "source": "human"}
+{"description": "the fear of being in water", "sentence": "His ___ meant he never joined the beach trips.", "target": "hydrophobia", "source": "human"}
+{"description": "someone who is very good at hiding their true feelings", "sentence": "The ___ negotiator never showed a hint of worry.", "target": "inscrutable", "source": "human"}
+{"description": "to say you are sorry for having done something wrong", "sentence": "He tried to ___ for forgetting her birthday.", "target": "apologize", "source": "human"}
+{"description": "unwilling to change one's opinions or habits", "sentence": null, "target": "obstinate", "source": "human"}
+{"description": "a large group of people gathered in one place", "sentence": null, "target": "crowd", "source": "human"}
+{"description": "to speak in a way that is hard to understand because the words run together", "sentence": "He tended to ___ when he was tired.", "target": "mumble", "source": "human"}
+{"description": "without any money", "sentence": "After the bad investment he was ___.", "target": "penniless", "source": "human"}
+{"description": "a long and difficult journey, often for a purpose", "sentence": null, "target": "expedition", "source": "human"}
+{"description": "very happy and excited about something that just happened", "sentence": "She was ___ after winning the scholarship.", "target": "elated", "source": "human"}
+{"description": "to get rid of something completely so it no longer exists", "sentence": "They worked to ___ the disease worldwide.", "target": "eradicate", "source": "human"}
+{"description": "happening once a year", "sentence": "The company holds an ___ meeting every spring.", "target": "annual", "source": "human"}
+{"description": "having a good understanding of the right thing to do in practical matters", "sentence": "The ___ old judge settled the dispute quickly.", "target": "wise", "source": "human"}
+{"description": "a person who does not eat meat", "sentence": null, "target": "vegetarian", "source": "human"}
+{"description": "to make something less severe or painful", "sentence": "The nurse tried to ___ his pain.", "target": "alleviate", "source": "human"}
+{"description": "a quick and sharp pain that comes and goes", "sentence": "He felt a ___ of pain in his knee.", "target": "twinge", "source": "human"}
+{"description": "a short, humorous story that ends with a punchline", "sentence": null, "target": "joke", "source": "human"}
+{"description": "quick to notice and take advantage of opportunities for gain", "sentence": "The ___ salesman closed three deals before lunch.", "target": "shrewd", "source": "human"}
+{"description": "a brief, formal statement of what a company or person aims to do", "sentence": null, "target": "mission", "source": "human"}
+{"description": "to move slowly and quietly so as not to be noticed", "sentence": "The cat began to ___ toward the bird.", "target": "stalk", "source": "human"}

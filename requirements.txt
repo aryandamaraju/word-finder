@@ -4,5 +4,5 @@ numpy
 scikit-learn
 flask
 # optional
-# openai
+# openai   (needed for the LLM: pip install openai)
 # sentence-transformers

@@ -1,6 +1,7 @@
 """Lexicon back ends: real WordNet (via NLTK) and a small in-memory one for tests."""
 from __future__ import annotations
 
+import threading
 from typing import Iterable, Iterator, Optional
 
 from .morphology import lemma_guesses
@@ -44,17 +45,20 @@ class WordNetLexicon(Lexicon):
     """WordNet 3.0 through NLTK. Downloads the corpus on first use."""
 
     _POS = {"n": "n", "v": "v", "a": "a", "s": "a", "r": "r"}
+    # NLTK's lazy corpus loader is not thread-safe on first use, so every load goes through this lock.
+    _load_lock = threading.Lock()
 
     def __init__(self):
         import nltk
         from nltk.corpus import wordnet as wn
 
-        try:
-            wn.synsets("dog")
-        except LookupError:
-            nltk.download("wordnet", quiet=True)
-            nltk.download("omw-1.4", quiet=True)
-            wn.synsets("dog")
+        with self._load_lock:
+            try:
+                wn.synsets("dog")
+            except LookupError:
+                nltk.download("wordnet", quiet=True)
+                nltk.download("omw-1.4", quiet=True)
+                wn.synsets("dog")
         self._wn = wn
 
     def _sense(self, lemma: str, ss) -> Sense:
