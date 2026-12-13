@@ -73,6 +73,9 @@ class WordFinder:
 
         llm_raw = list(propose_candidates(llm, description, sentence, constraints,
                                           examples=self.examples.turns("propose", query)))
+        warnings = []
+        if getattr(llm, "last_error", None):
+            warnings.append(f"The LLM call failed, so results come from Datamuse and WordNet only ({llm.last_error})")
         for word, conf in llm_raw:
             c = get(word)
             c.llm_conf = max(c.llm_conf, conf)
@@ -117,9 +120,6 @@ class WordFinder:
                 c.surface = c.word
             c.filled_sentence = fill_blank(sentence, c.surface)
         question = clarifying_question(ranked) if use_rules else None
-        warnings = []
-        if getattr(llm, "last_error", None):
-            warnings.append(f"The LLM call failed, so results come from Datamuse and WordNet only ({llm.last_error})")
         return Result(constraints=constraints, ranked=ranked, rejected=rejected, question=question,
                       llm_raw=llm_raw, warnings=warnings)
 
